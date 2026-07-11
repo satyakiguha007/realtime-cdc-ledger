@@ -1,0 +1,100 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: ledger-postgres
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=10"
+      - "-c"
+      - "max_replication_slots=10"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: ledger-redpanda
+    command:
+      - "redpanda"
+      - "start"
+      - "--kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092"
+      - "--advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092"
+      - "--schema-registry-addr=internal://0.0.0.0:8081,external://0.0.0.0:18081"
+      - "--rpc-addr=redpanda:33145"
+      - "--advertise-rpc-addr=redpanda:33145"
+      - "--mode=dev-container"
+      - "--smp=1"
+    ports:
+      - "127.0.0.1:19092:19092"
+      - "127.0.0.1:18081:18081"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  console:
+    image: docker.redpanda.com/redpandadata/console:latest
+    container_name: ledger-console
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  connect:
+    image: quay.io/debezium/connect:3.4
+    container_name: ledger-connect
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: "1"
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+    volumes: []
+    ports:
+      - "127.0.0.1:8083:8083"
+
+  spark:
+    image: apache/spark:3.5.1-python3
+    container_name: spark
+    command: sleep infinity
+    environment:
+      SPARK_LOCAL_IP: spark
+    volumes:
+      - ./spark/jobs:/opt/jobs
+      - spark-ivy:/home/spark/.ivy2
+      - spark-data:/data
+    mem_limit: 1800m
+    depends_on:
+      - redpanda
+volumes:
+  pgdata:
+  spark-ivy:
+  spark-data:

@@ -1,0 +1,20 @@
+{
+  "name": "smoke-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "ledger",
+    "database.password": "ledger",
+    "database.dbname": "ledger",
+    "topic.prefix": "dbserver",
+    "table.include.list": "public.smoke_test",
+    "plugin.name": "pgoutput",
+    "publication.autocreate.mode": "filtered",
+    "decimal.handling.mode": "string",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter.schemas.enable": "false"
+  }
+}

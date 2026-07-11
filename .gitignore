@@ -1,0 +1,7 @@
+# Python bytecode
+__pycache__/
+*.pyc
+
+# local scratch, editor leftovers
+*.log
+.DS_Store

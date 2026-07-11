@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "bronze: run streaming job",
+      "type": "shell",
+      "command": "docker exec -it spark /opt/spark/bin/spark-submit --master local[*] --driver-memory 1g --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1,io.delta:delta-spark_2.12:3.2.0 /opt/jobs/bronze_smoke.py",
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "panel": "dedicated" }
+    },
+    {
+      "label": "bronze: list table files",
+      "type": "shell",
+      "command": "docker exec spark ls -l /data/bronze/smoke_test"
+    },
+    {
+      "label": "smoke: insert a test row",
+      "type": "shell",
+      "command": "docker exec ledger-postgres psql -U ledger -d ledger -c \"INSERT INTO smoke_test (id, msg, amount) VALUES (EXTRACT(EPOCH FROM now())::int, 'fired from a vs code task', 42.00);\""
+    },
+    {
+      "label": "stack: status",
+      "type": "shell",
+      "command": "docker compose ps"
+    },
+    {
+       "label": "bronze: read table as rows",
+       "type": "shell",
+       "command": "docker exec -it spark /opt/spark/bin/spark-submit --master local[*] --driver-memory 1g --packages io.delta:delta-spark_2.12:3.2.0 /opt/jobs/read_bronze.py"
+    }
+  ]
+}
