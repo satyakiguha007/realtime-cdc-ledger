@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CDC Ledger · Workload Simulator</title>
+<style>
+  :root {
+    --navy:#0f1b2d; --ink:#1a2434; --muted:#64748b; --line:#e2e8f0;
+    --bg:#f4f6f9; --card:#ffffff; --accent:#0e7490;
+    --run:#16a34a; --pause:#d97706; --stop:#64748b; --err:#dc2626;
+    --mono:"DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:"Helvetica Neue",Arial,system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); }
+  header {
+    background:var(--navy); color:#fff; padding:16px 24px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  header .brand { font-weight:800; letter-spacing:.3px; font-size:18px; }
+  header .brand small { display:block; font-weight:400; opacity:.6; font-size:11px; letter-spacing:2px; text-transform:uppercase; }
+  .pill { display:flex; align-items:center; gap:8px; background:#1e2d44; padding:8px 14px; border-radius:999px; font-size:13px; font-weight:700; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--stop); }
+  .dot.running { background:var(--run); box-shadow:0 0 0 4px rgba(22,163,74,.2); }
+  .dot.paused  { background:var(--pause); box-shadow:0 0 0 4px rgba(217,119,6,.2); }
+  main { max-width:1080px; margin:0 auto; padding:24px; }
+  .controls { display:flex; gap:12px; margin-bottom:20px; }
+  button {
+    font-family:var(--sans); font-weight:700; font-size:14px; cursor:pointer;
+    border-radius:8px; padding:11px 22px; border:1.5px solid transparent; transition:.12s;
+  }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  .btn-start { background:var(--run); color:#fff; }
+  .btn-pause { background:#fff; color:var(--pause); border-color:var(--pause); }
+  .btn-stop  { background:#fff; color:var(--err); border-color:var(--err); }
+  button:not(:disabled):hover { filter:brightness(1.05); transform:translateY(-1px); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px; margin-bottom:22px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .stat .label { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:6px; }
+  .stat .value { font-family:var(--mono); font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat.accent .value { color:var(--accent); }
+  .stat.warn .value   { color:var(--pause); }
+  .stat.bad .value    { color:var(--err); }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:22px; }
+  @media (max-width:800px){ .cols{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .panel h2 { margin:0 0 14px; font-size:13px; text-transform:uppercase; letter-spacing:1.2px; color:var(--muted); border-bottom:2px solid var(--navy); padding-bottom:8px; }
+  .knob { margin-bottom:16px; }
+  .knob .row { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .knob .name { font-size:13px; font-weight:600; }
+  .knob .num { font-family:var(--mono); font-weight:700; color:var(--accent); font-size:14px; }
+  input[type=range]{ width:100%; accent-color:var(--accent); }
+  .mixrow { display:flex; align-items:center; gap:10px; margin-bottom:9px; font-size:12px; }
+  .mixrow .k { width:110px; font-family:var(--mono); color:var(--ink); }
+  .mixrow .bar { flex:1; height:14px; background:#eef2f6; border-radius:4px; overflow:hidden; }
+  .mixrow .bar span { display:block; height:100%; background:var(--accent); width:0; transition:width .3s; }
+  .mixrow .n { width:38px; text-align:right; font-family:var(--mono); font-weight:700; }
+  .log { background:#0f1b2d; color:#cbd5e1; border-radius:10px; padding:14px 16px; font-family:var(--mono); font-size:12px; line-height:1.55; height:240px; overflow-y:auto; white-space:pre; }
+  .log .hl { color:#7dd3fc; }
+  footer { text-align:center; color:var(--muted); font-size:11px; padding:12px; }
+  .offline { color:var(--err); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">CDC Ledger<small>Workload Simulator</small></div>
+  <div class="pill"><span id="dot" class="dot"></span><span id="stateText">—</span></div>
+</header>
+
+<main>
+  <div class="controls">
+    <button id="btnStart" class="btn-start" onclick="ctl('start')">▶ Start</button>
+    <button id="btnPause" class="btn-pause" onclick="togglePause()" disabled>⏸ Pause</button>
+    <button id="btnStop"  class="btn-stop"  onclick="ctl('stop')" disabled>■ Stop</button>
+  </div>
+
+  <div class="grid">
+    <div class="stat"><div class="label">Events</div><div class="value" id="s_events">0</div></div>
+    <div class="stat accent"><div class="label">Posted</div><div class="value" id="s_posted">0</div></div>
+    <div class="stat warn"><div class="label">Pending</div><div class="value" id="s_pending">0</div></div>
+    <div class="stat"><div class="label">Declined</div><div class="value" id="s_declined">0</div></div>
+    <div class="stat"><div class="label">Expired</div><div class="value" id="s_expired">0</div></div>
+    <div class="stat"><div class="label">Reversed</div><div class="value" id="s_reversed">0</div></div>
+    <div class="stat bad"><div class="label">Errors</div><div class="value" id="s_errors">0</div></div>
+    <div class="stat"><div class="label">Uptime</div><div class="value" id="s_uptime">—</div></div>
+    <div class="stat"><div class="label">Accounts</div><div class="value" id="s_accounts">0</div></div>
+    <div class="stat"><div class="label">Hot</div><div class="value" id="s_hot">0</div></div>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <h2>Live Controls</h2>
+      <div class="knob">
+        <div class="row"><span class="name">Arrival rate</span><span class="num"><b id="v_arrival">30</b> /vhr</span></div>
+        <input type="range" id="arrival_rate" min="1" max="200" step="1" value="30"
+               oninput="lbl('v_arrival',this.value)" onchange="apply('arrival_rate',+this.value)">
+      </div>
+      <div class="knob">
+        <div class="row"><span class="name">Speed factor</span><span class="num"><b id="v_speed">120</b> ×</span></div>
+        <input type="range" id="speed_factor" min="1" max="1000" step="1" value="120"
+               oninput="lbl('v_speed',this.value)" onchange="apply('speed_factor',+this.value)">
+      </div>
+      <div class="knob">
+        <div class="row"><span class="name">Expiry rate</span><span class="num"><b id="v_expiry">10</b> %</span></div>
+        <input type="range" id="expiry_rate" min="0" max="50" step="1" value="10"
+               oninput="lbl('v_expiry',this.value)" onchange="apply('expiry_rate',this.value/100)">
+      </div>
+      <div class="knob">
+        <div class="row"><span class="name">Sweep interval</span><span class="num"><b id="v_sweep">20</b> s</span></div>
+        <input type="range" id="sweep_every_s" min="5" max="120" step="1" value="20"
+               oninput="lbl('v_sweep',this.value)" onchange="apply('sweep_every_s',+this.value)">
+      </div>
+      <div class="knob">
+        <div class="row"><span class="name">Maintenance fee</span><span class="num">$ <b id="v_fee">5.0</b></span></div>
+        <input type="range" id="fee_amount" min="0" max="50" step="0.5" value="5"
+               oninput="lbl('v_fee',(+this.value).toFixed(1))" onchange="apply('fee_amount',+this.value)">
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Transaction Mix</h2>
+      <div id="mix"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Event Stream</h2>
+    <div class="log" id="log">waiting…</div>
+  </div>
+</main>
+<footer id="foot">polling /stats every second</footer>
+
+<script>
+// ---- tiny fetch helper ----
+async function api(path, method="GET", body=null){
+  const opt = { method, headers:{} };
+  if (body){ opt.headers["Content-Type"]="application/json"; opt.body=JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  return r.json();
+}
+
+// ---- lifecycle buttons ----
+async function ctl(what){ await api("/"+what, "POST"); refresh(); }
+let paused = false;
+async function togglePause(){
+  await api(paused ? "/resume" : "/pause", "POST");
+  refresh();
+}
+
+// ---- live config apply (fires on slider release) ----
+async function apply(key, val){
+  await api("/config", "POST", { [key]: val });
+}
+function lbl(id, txt){ document.getElementById(id).textContent = txt; }
+
+// ---- load current config into the sliders on first paint ----
+async function loadConfig(){
+  const c = await api("/config");
+  set("arrival_rate", c.arrival_rate, "v_arrival", c.arrival_rate);
+  set("speed_factor", c.speed_factor, "v_speed", c.speed_factor);
+  set("expiry_rate", c.expiry_rate*100, "v_expiry", Math.round(c.expiry_rate*100));
+  set("sweep_every_s", c.sweep_every_s, "v_sweep", c.sweep_every_s);
+  set("fee_amount", c.fee_amount, "v_fee", (+c.fee_amount).toFixed(1));
+}
+function set(slider, sval, lblId, lblVal){
+  document.getElementById(slider).value = sval;
+  document.getElementById(lblId).textContent = lblVal;
+}
+
+// ---- the once-a-second poll: read state, update the DOM ----
+const MIX_ORDER = ["CARD_PURCHASE","DEPOSIT","WITHDRAWAL","TRANSFER","REVERSAL","INTEREST","FEE"];
+async function refresh(){
+  let s;
+  try { s = await api("/stats"); }
+  catch(e){ document.getElementById("foot").innerHTML='<span class="offline">server unreachable</span>'; return; }
+
+  // state pill + button enablement
+  const dot = document.getElementById("dot");
+  dot.className = "dot " + (s.state==="running"?"running":s.state==="paused"?"paused":"");
+  document.getElementById("stateText").textContent = s.state.toUpperCase();
+  paused = (s.state==="paused");
+  const running = (s.state!=="stopped");
+  document.getElementById("btnStart").disabled = running;
+  document.getElementById("btnStop").disabled  = !running;
+  document.getElementById("btnPause").disabled = !running;
+  document.getElementById("btnPause").innerHTML = paused ? "▶ Resume" : "⏸ Pause";
+
+  // stat cards
+  put("s_events",s.events); put("s_posted",s.posted); put("s_pending",s.pending_now);
+  put("s_declined",s.declined); put("s_expired",s.expired); put("s_reversed",s.reversed);
+  put("s_errors",s.errors); put("s_accounts",s.accounts); put("s_hot",s.hot);
+  document.getElementById("s_uptime").textContent = (s.state==="stopped") ? "—" : s.uptime_s+"s";
+
+  // transaction mix bars
+  const bt = s.by_type || {};
+  const max = Math.max(1, ...Object.values(bt));
+  document.getElementById("mix").innerHTML = MIX_ORDER.map(k=>{
+    const n = bt[k]||0, w = Math.round(n/max*100);
+    return `<div class="mixrow"><span class="k">${k}</span>
+            <span class="bar"><span style="width:${w}%"></span></span>
+            <span class="n">${n}</span></div>`;
+  }).join("");
+
+  // event log
+  try{
+    const r = await api("/recent?n=40");
+    const log = document.getElementById("log");
+    log.textContent = (r.lines && r.lines.length) ? r.lines.join("\n") : "no events yet";
+    log.scrollTop = log.scrollHeight;
+  }catch(e){}
+  document.getElementById("foot").textContent = "polling /stats every second";
+}
+
+function put(id, v){ document.getElementById(id).textContent = v; }
+
+// ---- boot ----
+loadConfig();
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
