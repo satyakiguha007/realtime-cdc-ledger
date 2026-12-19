@@ -1,0 +1,8 @@
+REPOSITORY                                  TAG             DIGEST                                                                    IMAGE ID       CREATED        SIZE
+postgres                                    16              sha256:f8e2cc2a36ddb8700e639570f0bc70d0c1495951ba61df903a015dc87db07d02   44cbf408c541   5 months ago   451MB
+docker.redpanda.com/redpandadata/console    latest          sha256:4aa45603b7b9c57b7b8073289be4f880edb929599a8d3e17260e98d7ee7bcdd7   7a49841fc912   5 months ago   182MB
+docker.redpanda.com/redpandadata/redpanda   latest          sha256:3e72ea35731a893bdd3b6d283eb554416377e23766434fc85dd7941540673639   e5301608e25f   5 months ago   349MB
+quay.io/debezium/connect                    3.4             sha256:1376da3485e149e6dc76c855d212a65c24673e1925d8749f733183e5b7fdc22b   872f892f87e4   8 months ago   1.45GB
+hello-world                                 latest          sha256:96498ffd522e70807ab6384a5c0485a79b9c7c08ca79ba08623edcad1054e62d   e2ac70e7319a   9 months ago   10.1kB
+apache/spark                                3.5.1-python3   sha256:b49e3b73ce385c1693cc3294ec4b5b3882e9fa9bd5fc599d4c79198abc49cc94   9c4d04048d19   2 years ago    981MB
+imega/jq                                    latest          sha256:39d079b17c958870d03cac5b7b70300dc2e86fc97f9c31ae9a505fcd97418fae   7f57965b99d5   6 years ago    1.69MB

@@ -8,7 +8,7 @@
     "database.password": "ledger",
     "database.dbname": "ledger",
     "topic.prefix": "dbserver",
-    "table.include.list": "ledger",
+    "schema.include.list": "ledger",
     "plugin.name": "pgoutput",
     "publication.autocreate.mode": "filtered",
     "decimal.handling.mode": "string",
